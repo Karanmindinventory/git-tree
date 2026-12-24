@@ -1,7 +1,7 @@
 {
   "name": "gittree-local",
-  "version": "0.1.0",
-  "description": "See your repository's Git commit graph, inline diffs, branch comparisons, working tree changes, and contributor stats in the browser — 100% local.",
+  "version": "0.1.1",
+  "description": "Fast, 100% local, read-only Git commit tree, inline diff viewer, branch comparison, working tree inspector, and contributor insights in your browser.",
   "license": "MIT",
   "author": "Karan Gohel",
   "repository": {
@@ -17,13 +17,17 @@
     "git-tree",
     "git-graph",
     "git-gui",
-    "diff-viewer",
+    "git-diff",
+    "git-history",
     "commit-graph",
+    "code-review",
     "cli",
-    "local"
+    "local",
+    "developer-tools"
   ],
   "bin": {
-    "gittree": "bin/gittree.js"
+    "gittree": "bin/gittree.js",
+    "gittree-local": "bin/gittree.js"
   },
   "files": [
     "bin",
