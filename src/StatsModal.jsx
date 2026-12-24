@@ -1,5 +1,7 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import Logo from './Logo.jsx';
+import VirtualList from './VirtualList.jsx';
+import { Icon } from './Icons.jsx';
 
 const COLORS = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#e11d48', '#0891b2'];
 
@@ -22,6 +24,7 @@ export default function StatsModal({
   const [sortDir, setSortDir] = useState('desc');
   const [pickedKey, setPickedKey] = useState('');
   const [selectedWeek, setSelectedWeek] = useState(activeWeek || '');
+  const [tooltip, setTooltip] = useState(null); // { x, y, color, title, meta, sub }
 
   useEffect(() => {
     let cancelled = false;
@@ -38,9 +41,7 @@ export default function StatsModal({
           timerId = setTimeout(pollProgress, 350);
         }
       } catch (err) {
-        if (!cancelled) {
-          setError(err.message || 'Could not compute stats');
-        }
+        if (!cancelled) setError(err.message || 'Could not compute stats');
       }
     };
 
@@ -58,9 +59,7 @@ export default function StatsModal({
         }
       })
       .catch((err) => {
-        if (!cancelled) {
-          setError(err.message || 'Could not compute stats');
-        }
+        if (!cancelled) setError(err.message || 'Could not compute stats');
       });
 
     return () => {
@@ -130,7 +129,8 @@ export default function StatsModal({
         if (typeof c.removed === 'number') remSum += c.removed;
       }
 
-      const picked = baseList.find((c) => `${c.name}::${c.email}` === pickedKey) ||
+      const picked =
+        baseList.find((c) => `${c.name}::${c.email}` === pickedKey) ||
         allList.find((c) => `${c.name}::${c.email}` === pickedKey) ||
         null;
 
@@ -166,6 +166,61 @@ export default function StatsModal({
     }
   };
 
+  const showTip = useCallback((e, payload) => {
+    const x = Math.min(window.innerWidth - 130, Math.max(130, e.clientX));
+    const y = Math.max(84, e.clientY);
+    setTooltip({ x, y, ...payload });
+  }, []);
+
+  const hideTip = useCallback(() => setTooltip(null), []);
+
+  const renderContributor = useCallback(
+    (c, rowIdx) => {
+      const key = `${c.name}::${c.email}`;
+      const origIdx = globalIndexMap.get(key) || 0;
+      const isPicked = pickedKey === key;
+      const isFiltered = activeAuthor === c.name;
+      const color = COLORS[origIdx % COLORS.length];
+      const metric =
+        sortBy === 'added'
+          ? c.added ?? 0
+          : sortBy === 'removed'
+            ? c.removed ?? 0
+            : sortBy === 'impact'
+              ? (c.added ?? 0) + (c.removed ?? 0)
+              : c.commits;
+      const pct = Math.max(2, (metric / maxMetric) * 100);
+      return (
+        <button
+          className={`contrib-row${isPicked || isFiltered ? ' active' : ''}`}
+          onClick={() => setPickedKey(isPicked ? '' : key)}
+        >
+          <div className="contrib-top">
+            <div className="contrib-name">
+              <span className="contrib-rank">#{rowIdx + 1}</span>
+              <span className="contrib-dot" style={{ background: color }} />
+              <strong>{c.name}</strong>
+              {c.email && <span className="contrib-email">{c.email}</span>}
+              {isFiltered && <span className="branch-badge base">active</span>}
+            </div>
+            <div className="contrib-nums tabular-nums">
+              <span className="contrib-commits with-icon">
+                <Icon name="commit" size={11} />
+                {c.commits}
+              </span>
+              <span className="diff-add">+{(c.added ?? 0).toLocaleString()}</span>
+              <span className="diff-del">−{(c.removed ?? 0).toLocaleString()}</span>
+            </div>
+          </div>
+          <div className="contrib-track">
+            <div className="contrib-track-fill" style={{ width: `${pct}%`, background: color }} />
+          </div>
+        </button>
+      );
+    },
+    [globalIndexMap, pickedKey, activeAuthor, sortBy, maxMetric]
+  );
+
   const displayCommits = activeWeekObj ? activeWeekObj.count : stats?.totalCommits || 0;
   const displayContribs = activeWeekObj
     ? activeWeekObj.contributors?.length || 0
@@ -174,7 +229,12 @@ export default function StatsModal({
   const displayRemoved = activeWeekObj ? activeWeekObj.removed : totalRemoved;
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="stats-modal glass">
         <div className="inspector-header">
           <div className="brand-title">
@@ -182,6 +242,7 @@ export default function StatsModal({
             <span>Repository Insights</span>
           </div>
           <button className="icon-btn" onClick={onClose}>
+            <Icon name="close" />
             Close
           </button>
         </div>
@@ -211,19 +272,31 @@ export default function StatsModal({
               <div className="stats-summary-row tabular-nums">
                 <div className="stat-chip">
                   <strong>{displayCommits.toLocaleString()}</strong>
-                  <span>{activeWeekObj ? 'Week Commits' : 'Commits'}</span>
+                  <span className="with-icon">
+                    <Icon name="commit" size={11} />
+                    {activeWeekObj ? 'Week commits' : 'Commits'}
+                  </span>
                 </div>
                 <div className="stat-chip">
                   <strong>{displayContribs}</strong>
-                  <span>Contributors</span>
+                  <span className="with-icon">
+                    <Icon name="users" size={11} />
+                    Contributors
+                  </span>
                 </div>
                 <div className="stat-chip">
                   <strong className="diff-add">+{displayAdded.toLocaleString()}</strong>
-                  <span>Added</span>
+                  <span className="with-icon">
+                    <Icon name="plus" size={11} />
+                    Added
+                  </span>
                 </div>
                 <div className="stat-chip">
                   <strong className="diff-del">−{displayRemoved.toLocaleString()}</strong>
-                  <span>Removed</span>
+                  <span className="with-icon">
+                    <Icon name="minus" size={11} />
+                    Removed
+                  </span>
                 </div>
               </div>
 
@@ -231,7 +304,10 @@ export default function StatsModal({
               {activeWeekObj && (
                 <div className="week-banner">
                   <div className="week-banner-info">
-                    <strong>Week of {activeWeekObj.week}</strong>
+                    <strong className="with-icon">
+                      <Icon name="calendar" size={13} />
+                      Week of {activeWeekObj.week}
+                    </strong>
                     <span>
                       {activeWeekObj.count} commits by {activeWeekObj.contributors.length} contributor
                       {activeWeekObj.contributors.length === 1 ? '' : 's'}
@@ -239,12 +315,13 @@ export default function StatsModal({
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button
-                      className="cmd-btn active-cmd"
+                      className="cmd-btn active-cmd with-icon"
                       onClick={() =>
                         onSelectWeek(activeWeek === activeWeekObj.week ? '' : activeWeekObj.week)
                       }
                     >
-                      {activeWeek === activeWeekObj.week ? 'Clear Graph Week' : 'Filter Graph to Week'}
+                      <Icon name="target" size={12} />
+                      {activeWeek === activeWeekObj.week ? 'Clear graph week' : 'Filter graph to week'}
                     </button>
                     <button
                       className="copy-btn"
@@ -253,7 +330,7 @@ export default function StatsModal({
                         if (activeWeek) onSelectWeek('');
                       }}
                     >
-                      Show All
+                      Show all
                     </button>
                   </div>
                 </div>
@@ -288,12 +365,13 @@ export default function StatsModal({
                     </div>
                     <div style={{ display: 'flex', gap: 6 }}>
                       <button
-                        className="cmd-btn active-cmd"
+                        className="cmd-btn active-cmd with-icon"
                         onClick={() =>
                           onSelectAuthor(activeAuthor === pickedUser.name ? '' : pickedUser.name)
                         }
                       >
-                        {activeAuthor === pickedUser.name ? 'Clear Graph Filter' : 'Highlight in Graph'}
+                        <Icon name="target" size={12} />
+                        {activeAuthor === pickedUser.name ? 'Clear graph filter' : 'Highlight in graph'}
                       </button>
                       <button className="copy-btn" onClick={() => setPickedKey('')}>
                         ×
@@ -303,7 +381,8 @@ export default function StatsModal({
                   <div className="spotlight-metrics tabular-nums">
                     <div className="stat-chip">
                       <strong>{pickedUser.commits.toLocaleString()}</strong>
-                      <span>
+                      <span className="with-icon">
+                        <Icon name="commit" size={11} />
                         Commits (
                         {displayCommits
                           ? ((pickedUser.commits / displayCommits) * 100).toFixed(1)
@@ -313,11 +392,17 @@ export default function StatsModal({
                     </div>
                     <div className="stat-chip">
                       <strong className="diff-add">+{(pickedUser.added ?? 0).toLocaleString()}</strong>
-                      <span>Added</span>
+                      <span className="with-icon">
+                        <Icon name="plus" size={11} />
+                        Added
+                      </span>
                     </div>
                     <div className="stat-chip">
                       <strong className="diff-del">−{(pickedUser.removed ?? 0).toLocaleString()}</strong>
-                      <span>Removed</span>
+                      <span className="with-icon">
+                        <Icon name="minus" size={11} />
+                        Removed
+                      </span>
                     </div>
                     <div className="stat-chip">
                       <strong>
@@ -325,24 +410,30 @@ export default function StatsModal({
                           ? Math.round(((pickedUser.added ?? 0) + (pickedUser.removed ?? 0)) / pickedUser.commits)
                           : 0}
                       </strong>
-                      <span>Avg / Commit</span>
+                      <span className="with-icon">
+                        <Icon name="spark" size={11} />
+                        Avg / commit
+                      </span>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Weekly Activity SVG Chart (click any bar to filter!) */}
+              {/* Weekly Activity SVG Chart */}
               {stats.weekly.length > 0 && (
                 <div>
                   <div className="inspector-section-title" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Weekly Activity ({stats.weekly.length}w) · Click any bar to filter</span>
+                    <span className="with-icon">
+                      <Icon name="calendar" size={12} />
+                      Weekly activity ({stats.weekly.length}w) · Click any bar to filter
+                    </span>
                     {peakWeek && (
-                      <span style={{ textTransform: 'none', letterSpacing: 0 }}>
+                      <span>
                         Peak: {peakWeek.week} ({peakWeek.count})
                       </span>
                     )}
                   </div>
-                  <div className="chart-card">
+                  <div className="chart-card" onMouseLeave={hideTip}>
                     <svg viewBox="0 0 520 112" className="weekly-svg" role="img" aria-label="Commits per week">
                       <line x1="0" y1="20" x2="520" y2="20" stroke="var(--glass-border)" strokeDasharray="3 4" strokeWidth="1" />
                       <line x1="0" y1="54" x2="520" y2="54" stroke="var(--glass-border)" strokeDasharray="3 4" strokeWidth="1" />
@@ -355,6 +446,7 @@ export default function StatsModal({
                         const isSelected = selectedWeek === w.week;
                         const isPeak = peakWeek && w.week === peakWeek.week;
                         const dimmed = selectedWeek && !isSelected;
+                        const color = isSelected ? 'var(--purple)' : isPeak ? 'var(--green)' : 'var(--accent)';
                         return (
                           <rect
                             key={w.week}
@@ -365,12 +457,18 @@ export default function StatsModal({
                             height={h}
                             rx={3.5}
                             ry={3.5}
-                            fill={isSelected ? 'var(--purple)' : isPeak ? 'var(--green)' : 'var(--accent)'}
+                            fill={color}
                             opacity={dimmed ? 0.28 : 0.92}
+                            onMouseMove={(e) =>
+                              showTip(e, {
+                                color,
+                                title: `Week of ${w.week}`,
+                                meta: `${w.count} commits · +${(w.added ?? 0).toLocaleString()} −${(w.removed ?? 0).toLocaleString()}`,
+                                sub: isSelected ? 'Click to clear week filter' : 'Click to filter contributors & graph',
+                              })
+                            }
                             onClick={() => setSelectedWeek(isSelected ? '' : w.week)}
-                          >
-                            <title>{`Week ${w.week}: ${w.count} commits (+${w.added} −${w.removed}) — Click to filter`}</title>
-                          </rect>
+                          />
                         );
                       })}
                       <line x1="0" y1="92" x2="520" y2="92" stroke="var(--glass-border)" strokeWidth="1" />
@@ -385,85 +483,34 @@ export default function StatsModal({
                 </div>
               )}
 
-              {/* Share Distribution Stacked Pill Bar (click any segment to pick user!) */}
-              {(activeWeekObj ? activeWeekObj.contributors : stats.contributors).length > 1 &&
-                displayCommits > 0 && (
-                  <div>
-                    <div className="inspector-section-title">
-                      Commit Distribution · Click a segment to inspect contributor
-                    </div>
-                    <svg viewBox="0 0 520 10" className="share-bar-svg" preserveAspectRatio="none">
-                      <defs>
-                        <clipPath id="share-pill-clip">
-                          <rect x="0" y="0" width="520" height="10" rx="5" ry="5" />
-                        </clipPath>
-                      </defs>
-                      <g clipPath="url(#share-pill-clip)">
-                        <rect x="0" y="0" width="520" height="10" fill="var(--pill-bg)" />
-                        {(() => {
-                          let cursor = 0;
-                          const source = activeWeekObj
-                            ? activeWeekObj.contributors
-                            : stats.contributors;
-                          const top = source.slice(0, 6);
-                          const segs = top.map((c) => {
-                            const key = `${c.name}::${c.email}`;
-                            const colorIdx = globalIndexMap.get(key) || 0;
-                            const w = (c.commits / displayCommits) * 520;
-                            const x = cursor;
-                            cursor += w;
-                            return (
-                              <rect
-                                key={key}
-                                className="share-seg"
-                                x={x}
-                                y="0"
-                                width={Math.max(1, w)}
-                                height="10"
-                                fill={COLORS[colorIdx % COLORS.length]}
-                                opacity={pickedKey && pickedKey !== key ? 0.38 : 1}
-                                onClick={() => setPickedKey(pickedKey === key ? '' : key)}
-                              >
-                                <title>{`${c.name}: ${c.commits} commits (${((c.commits / displayCommits) * 100).toFixed(1)}%) — Click to inspect`}</title>
-                              </rect>
-                            );
-                          });
-                          if (cursor < 520) {
-                            segs.push(
-                              <rect key="others" x={cursor} y="0" width={520 - cursor} height="10" fill="var(--pill-border)">
-                                <title>Other contributors</title>
-                              </rect>
-                            );
-                          }
-                          return segs;
-                        })()}
-                      </g>
-                    </svg>
-                  </div>
-                )}
-
               {/* Search & Sort Toolbar */}
               <div className="stats-toolbar">
-                <input
-                  className="ref-filter-input"
-                  style={{ flex: 1, minWidth: 160 }}
-                  placeholder="Search contributor…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
+                <div className="search-wrap" style={{ flex: 1, minWidth: 160 }}>
+                  <span className="search-icon">
+                    <Icon name="search" size={12} />
+                  </span>
+                  <input
+                    className="ref-filter-input"
+                    style={{ paddingLeft: 28 }}
+                    placeholder="Search contributor…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
                 <div className="sort-pills">
                   {[
-                    ['commits', 'Commits'],
-                    ['added', '+Lines'],
-                    ['removed', '−Lines'],
-                    ['impact', 'Impact'],
-                    ['name', 'Name'],
-                  ].map(([key, label]) => (
+                    ['commits', 'Commits', 'commit'],
+                    ['added', '+Lines', 'plus'],
+                    ['removed', '−Lines', 'minus'],
+                    ['impact', 'Impact', 'spark'],
+                    ['name', 'Name', 'users'],
+                  ].map(([key, label, icon]) => (
                     <button
                       key={key}
-                      className={`filter-btn${sortBy === key ? ' active' : ''}`}
+                      className={`filter-btn with-icon${sortBy === key ? ' active' : ''}`}
                       onClick={() => handleSortClick(key)}
                     >
+                      <Icon name={icon} size={11} />
                       {label}
                       {sortBy === key ? (sortDir === 'desc' ? ' ↓' : ' ↑') : ''}
                     </button>
@@ -472,62 +519,41 @@ export default function StatsModal({
               </div>
 
               <div>
-                <div className="inspector-section-title">
+                <div className="inspector-section-title with-icon">
+                  <Icon name="users" size={12} />
                   {activeWeekObj
                     ? `Contributors in week ${activeWeekObj.week} (${sortedContributors.length})`
                     : `Contributors (${sortedContributors.length})`}
                 </div>
-                <div className="contributors-list">
-                  {sortedContributors.map((c, rowIdx) => {
-                    const key = `${c.name}::${c.email}`;
-                    const origIdx = globalIndexMap.get(key) || 0;
-                    const isPicked = pickedKey === key;
-                    const isFiltered = activeAuthor === c.name;
-                    const color = COLORS[origIdx % COLORS.length];
-                    const metric =
-                      sortBy === 'added'
-                        ? c.added ?? 0
-                        : sortBy === 'removed'
-                          ? c.removed ?? 0
-                          : sortBy === 'impact'
-                            ? (c.added ?? 0) + (c.removed ?? 0)
-                            : c.commits;
-                    const pct = Math.max(2, (metric / maxMetric) * 100);
-                    return (
-                      <button
-                        key={key}
-                        className={`contrib-row${isPicked || isFiltered ? ' active' : ''}`}
-                        onClick={() => setPickedKey(isPicked ? '' : key)}
-                      >
-                        <div className="contrib-top">
-                          <div className="contrib-name">
-                            <span className="contrib-rank">#{rowIdx + 1}</span>
-                            <span className="contrib-dot" style={{ background: color }} />
-                            <strong>{c.name}</strong>
-                            {c.email && <span className="contrib-email">{c.email}</span>}
-                            {isFiltered && <span className="branch-badge base">active</span>}
-                          </div>
-                          <div className="contrib-nums tabular-nums">
-                            <span className="contrib-commits">{c.commits}</span>
-                            <span className="diff-add">+{(c.added ?? 0).toLocaleString()}</span>
-                            <span className="diff-del">−{(c.removed ?? 0).toLocaleString()}</span>
-                          </div>
-                        </div>
-                        <div className="contrib-track">
-                          <div
-                            className="contrib-track-fill"
-                            style={{ width: `${pct}%`, background: color }}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                <VirtualList
+                  items={sortedContributors}
+                  itemHeight={54}
+                  overscan={8}
+                  className="contributors-vlist"
+                  style={{ height: Math.min(340, Math.max(58, sortedContributors.length * 54 + 4)) }}
+                  getKey={(c) => `${c.name}::${c.email}`}
+                  renderItem={renderContributor}
+                />
               </div>
             </>
           )}
         </div>
       </div>
+
+      {/* Custom Glassmorphic Floating Tooltip */}
+      {tooltip && (
+        <div
+          className="chart-tooltip glass"
+          style={{ left: tooltip.x, top: tooltip.y }}
+        >
+          <div className="chart-tooltip-head">
+            <span className="contrib-dot" style={{ background: tooltip.color }} />
+            <strong>{tooltip.title}</strong>
+          </div>
+          <div className="chart-tooltip-meta tabular-nums">{tooltip.meta}</div>
+          {tooltip.sub && <div className="chart-tooltip-sub">{tooltip.sub}</div>}
+        </div>
+      )}
     </div>
   );
 }

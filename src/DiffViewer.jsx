@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useMemo, useCallback } from 'react';
+import VirtualList from './VirtualList.jsx';
 
 function parseUnifiedDiff(diffText) {
   if (!diffText) return [];
@@ -21,7 +22,11 @@ function parseUnifiedDiff(diffText) {
       continue;
     }
     if (!inHunk) {
-      if (line.startsWith('rename from ') || line.startsWith('rename to ') || line.startsWith('similarity index ')) {
+      if (
+        line.startsWith('rename from ') ||
+        line.startsWith('rename to ') ||
+        line.startsWith('similarity index ')
+      ) {
         parsed.push({ type: 'meta', oldLine: '', newLine: '', text: line });
       }
       continue;
@@ -42,49 +47,47 @@ function parseUnifiedDiff(diffText) {
 }
 
 export default function DiffViewer({ diff, binary, loading, error }) {
-  const [limit, setLimit] = useState(500);
   const lines = useMemo(() => parseUnifiedDiff(diff), [diff]);
+
+  const renderRow = useCallback((row) => {
+    return (
+      <div className={`diff-vrow diff-line diff-${row.type}`}>
+        <span className="diff-ln">{row.oldLine}</span>
+        <span className="diff-ln">{row.newLine}</span>
+        <span className="diff-sign">
+          {row.type === 'add' ? '+' : row.type === 'del' ? '−' : ' '}
+        </span>
+        <span className="diff-code">{row.text || ' '}</span>
+      </div>
+    );
+  }, []);
 
   if (loading) return <div className="diff-status">Loading diff…</div>;
   if (error) return <div className="diff-status diff-err">{error}</div>;
   if (binary) return <div className="diff-status">Binary file — diff not shown.</div>;
-  if (!lines.length) return <div className="diff-status">No line changes (empty or metadata-only change).</div>;
+  if (!lines.length) {
+    return <div className="diff-status">No line changes (empty or metadata-only change).</div>;
+  }
 
-  const visible = lines.slice(0, limit);
-  const remaining = lines.length - visible.length;
+  const listHeight = Math.min(460, Math.max(80, lines.length * 20 + 6));
 
   return (
     <div className="diff-viewer">
-      <div className="diff-scroll">
-        <table className="diff-table">
-          <tbody>
-            {visible.map((row, idx) => (
-              <tr key={idx} className={`diff-line diff-${row.type}`}>
-                <td className="diff-ln">{row.oldLine}</td>
-                <td className="diff-ln">{row.newLine}</td>
-                <td className="diff-sign">
-                  {row.type === 'add' ? '+' : row.type === 'del' ? '−' : ' '}
-                </td>
-                <td className="diff-code">{row.text}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {remaining > 0 && (
+      <VirtualList
+        items={lines}
+        itemHeight={20}
+        overscan={14}
+        horizontal
+        className="diff-scroll"
+        style={{ height: listHeight }}
+        getKey={(_, idx) => idx}
+        renderItem={renderRow}
+      />
+      {lines.length > 200 && (
         <div className="diff-more-bar">
-          <span>Showing {visible.length} of {lines.length} lines</span>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button className="copy-btn" onClick={() => setLimit((l) => l + 500)}>
-              Show +500
-            </button>
-            <button className="copy-btn" onClick={() => setLimit(lines.length)}>
-              Show all
-            </button>
-          </div>
+          <span className="tabular-nums">{lines.length.toLocaleString()} diff lines (virtualized)</span>
         </div>
       )}
     </div>
   );
 }
-

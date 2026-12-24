@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import DiffViewer from './DiffViewer.jsx';
 import Logo from './Logo.jsx';
+import VirtualList from './VirtualList.jsx';
+import { Icon } from './Icons.jsx';
 
 export default function CompareDrawer({
   a,
@@ -102,10 +104,12 @@ export default function CompareDrawer({
           <span>Compare Refs / Commits</span>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
-          <button className="icon-btn" onClick={onToggleWide} title="Toggle panel width">
+          <button className="icon-btn" onClick={onToggleWide} data-tip="Toggle panel width">
+            <Icon name={wide ? 'collapse' : 'expand'} />
             {wide ? 'Normal' : 'Wider'}
           </button>
-          <button className="icon-btn" onClick={onClose}>
+          <button className="icon-btn" onClick={onClose} data-tip="Close (Esc)">
+            <Icon name="close" />
             Close
           </button>
         </div>
@@ -114,7 +118,7 @@ export default function CompareDrawer({
       <div className="inspector-body">
         <div className="compare-controls">
           <div className="compare-pick">
-            <label>Base (A)</label>
+            <label className="with-icon"><Icon name="branch" size={11} />Base (A)</label>
             <select value={a} onChange={(e) => onChangeA(e.target.value)}>
               <option value="">Select base…</option>
               {a && !refOptions.includes(a) && <option value={a}>{a.slice(0, 10)}</option>}
@@ -131,7 +135,7 @@ export default function CompareDrawer({
           </button>
 
           <div className="compare-pick">
-            <label>Target (B)</label>
+            <label className="with-icon"><Icon name="target" size={11} />Target (B)</label>
             <select value={b} onChange={(e) => onChangeB(e.target.value)}>
               <option value="">Select target…</option>
               {b && !refOptions.includes(b) && <option value={b}>{b.slice(0, 10)}</option>}
@@ -170,33 +174,37 @@ export default function CompareDrawer({
         ) : data ? (
           <>
             <div>
-              <div className="inspector-section-title">
+              <div className="inspector-section-title with-icon">
+                <Icon name="commit" size={12} />
                 Commits in {b} not in {a} ({data.commits.length})
               </div>
               {data.commits.length ? (
-                <div className="compare-commit-list">
-                  {data.commits.slice(0, 100).map((c) => (
+                <VirtualList
+                  items={data.commits}
+                  itemHeight={34}
+                  overscan={8}
+                  className="compare-commit-vlist"
+                  style={{ height: Math.min(220, data.commits.length * 34 + 4) }}
+                  getKey={(c) => c.hash}
+                  renderItem={(c) => (
                     <button
-                      key={c.hash}
                       className="compare-commit-row"
                       onClick={() => onJumpCommit(c.hash)}
                     >
                       <span className="commit-hash-pill">{c.hash.slice(0, 7)}</span>
                       <span className="compare-commit-subj">{c.subject}</span>
                     </button>
-                  ))}
-                  {data.commits.length > 100 && (
-                    <div className="diff-status">+{data.commits.length - 100} more commits</div>
                   )}
-                </div>
+                />
               ) : (
                 <div className="commit-body-msg">No commits unique to {b}.</div>
               )}
             </div>
 
             <div>
-              <div className="inspector-section-title">
-                Files Changed ({data.files.length})
+              <div className="inspector-section-title with-icon">
+                <Icon name="file" size={12} />
+                Files changed ({data.files.length})
               </div>
               {data.files.length ? (
                 <div className="files-list">

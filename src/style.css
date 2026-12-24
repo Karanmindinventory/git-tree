@@ -296,10 +296,8 @@ html, body, #root {
 }
 
 .stat-chip span {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 /* Search Box */
@@ -417,10 +415,8 @@ html, body, #root {
 /* Branches List */
 .sidebar-section-label {
   padding: 10px 14px 6px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 12px;
+  font-weight: 650;
   color: var(--text-faint);
   display: flex;
   align-items: center;
@@ -840,6 +836,8 @@ html, body, #root {
 }
 
 .inspector-header {
+  position: relative;
+  z-index: 2;
   padding: 14px 16px;
   border-bottom: 1px solid var(--glass-border);
   display: flex;
@@ -849,10 +847,8 @@ html, body, #root {
 }
 
 .inspector-title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 
@@ -959,11 +955,9 @@ html, body, #root {
 }
 
 .inspector-section-title {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-muted);
   margin-bottom: 6px;
 }
 
@@ -1181,10 +1175,8 @@ html, body, #root {
   border: none;
   color: var(--text-muted);
   font: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 12px;
+  font-weight: 650;
   padding: 8px 6px 4px;
   display: flex;
   align-items: center;
@@ -1395,10 +1387,9 @@ html, body, #root {
 }
 
 .compare-pick label {
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--text-muted);
 }
 
 .compare-pick select {
@@ -1776,4 +1767,187 @@ html, body, #root {
 .week-banner-info span {
   font-size: 11.5px;
   color: var(--text-muted);
+}
+
+/* Virtualized Diff, Contributor, & Compare Lists */
+.diff-vrow {
+  height: 20px;
+  display: flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 20px;
+  min-width: max-content;
+}
+
+.diff-vrow .diff-ln {
+  display: inline-block;
+  flex-shrink: 0;
+  height: 20px;
+}
+
+.diff-vrow .diff-sign {
+  display: inline-block;
+  flex-shrink: 0;
+  height: 20px;
+}
+
+.diff-vrow .diff-code {
+  flex: 1;
+  white-space: pre;
+  padding-right: 14px;
+}
+
+.contributors-vlist {
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.contributors-vlist .contrib-row {
+  height: 48px;
+}
+
+.compare-commit-vlist {
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.compare-commit-vlist .compare-commit-row {
+  height: 30px;
+}
+
+.branch-list .branch-row-wrap {
+  height: 46px;
+}
+
+/* Crisp Inline Icons & Custom Floating Chart Tooltip */
+.ui-icon {
+  flex-shrink: 0;
+  display: block;
+  opacity: 0.92;
+  shape-rendering: geometricPrecision;
+}
+
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stat-chip .with-icon {
+  gap: 4px;
+}
+
+.chart-tooltip {
+  position: fixed;
+  z-index: 90;
+  transform: translate(-50%, calc(-100% - 14px));
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--glass-bg-strong);
+  pointer-events: none;
+  min-width: 190px;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.chart-tooltip-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.chart-tooltip-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.chart-tooltip-sub {
+  font-size: 10.5px;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+/* Glassmorphic CSS Tooltip for Header Action Buttons */
+[data-tip] {
+  position: relative;
+}
+
+[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 80;
+  white-space: nowrap;
+  padding: 5px 9px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  pointer-events: none;
+}
+
+/* Copy Feedback Button Pop & Floating Toast */
+.is-copied {
+  color: var(--green) !important;
+  background: var(--green-soft) !important;
+  border-color: rgba(22, 163, 74, 0.45) !important;
+  animation: copyPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes copyPop {
+  0% { transform: scale(0.95); }
+  50% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+.toast-pill {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--glass-bg-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  pointer-events: none;
+  animation: toastSlideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toast-badge {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--green-soft);
+  color: var(--green);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+@keyframes toastSlideUp {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
 }

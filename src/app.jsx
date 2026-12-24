@@ -13,6 +13,8 @@ import { createRoot } from 'react-dom/client';
 import { ReactFlow, Background, Controls, MiniMap, Handle, Position } from '@xyflow/react';
 import { downloadSvg, downloadPng } from './exportGraph.js';
 import Logo from './Logo.jsx';
+import VirtualList from './VirtualList.jsx';
+import { Icon } from './Icons.jsx';
 
 const DiffViewer = lazy(() => import('./DiffViewer.jsx'));
 const CompareDrawer = lazy(() => import('./CompareDrawer.jsx'));
@@ -134,7 +136,7 @@ const CommitNode = memo(function CommitNode({ data }) {
         <div className={`commit-card working-card${compact ? ' compact' : ''}`} style={{ left: offset }}>
           <div className="commit-main">
             <div className="commit-top-line">
-              <span className="working-pill">WORKING TREE</span>
+              <span className="working-pill">Working tree</span>
               <span className="commit-subject">Uncommitted local changes</span>
             </div>
             {!compact && (
@@ -168,7 +170,7 @@ const CommitNode = memo(function CommitNode({ data }) {
           <div className="commit-top-line">
             {merge && (
               <span className={`merge-pill ${merge.tier}`}>
-                {merge.branch ? `MERGE → ${merge.branch}` : 'MERGE'}
+                {merge.branch ? `Merge → ${merge.branch}` : 'Merge'}
               </span>
             )}
             {c.refs.map((r) => {
@@ -248,7 +250,7 @@ function App() {
   const [weekFilter, setWeekFilter] = useState('');
   const [refFilter, setRefFilter] = useState('');
   const [groupsOpen, setGroupsOpen] = useState({ local: true, remote: false, tags: false });
-  const [showAllRefs, setShowAllRefs] = useState(false);
+  const [windowCenterRow, setWindowCenterRow] = useState(0);
 
   const [sel, setSel] = useState(null); // commit object or { workingTree: true }
   const [commitDetail, setCommitDetail] = useState(null);
@@ -267,6 +269,7 @@ function App() {
   const [compact, setCompact] = useState(false);
   const [theme, setTheme] = useState(() => localStorage.getItem('gittree-theme') || 'system');
   const [copyToast, setCopyToast] = useState('');
+  const [copiedKey, setCopiedKey] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
   const searchRef = useRef(null);
@@ -276,15 +279,21 @@ function App() {
   const etagRef = useRef('');
   const statusInFlightRef = useRef(false);
   const loadingMoreRef = useRef(false);
+  const toastTimerRef = useRef(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('gittree-theme', theme);
   }, [theme]);
 
-  const showToast = useCallback((label) => {
+  const showToast = useCallback((label, key = '') => {
+    clearTimeout(toastTimerRef.current);
     setCopyToast(label);
-    setTimeout(() => setCopyToast(''), 1600);
+    setCopiedKey(key);
+    toastTimerRef.current = setTimeout(() => {
+      setCopyToast('');
+      setCopiedKey('');
+    }, 1700);
   }, []);
 
   const fetchBackgroundStats = useCallback((offset, limit, sig) => {
@@ -294,7 +303,7 @@ function App() {
         if (!res?.stats) return;
         setStatMap((prev) => (res.sig === sig ? { ...prev, ...res.stats } : res.stats));
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const fetchAhead = useCallback(() => {
@@ -303,7 +312,7 @@ function App() {
       .then((res) => {
         if (res?.ahead) setAheadMap(res.ahead);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const fetchStatus = useCallback(() => {
@@ -315,7 +324,7 @@ function App() {
       .then((res) => {
         if (res) setStatusData(res);
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => {
         statusInFlightRef.current = false;
       })
@@ -432,7 +441,7 @@ function App() {
         });
         fetchBackgroundStats(offset, res.commits.length || PAGE_SIZE, res.sig);
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => {
         loadingMoreRef.current = false;
       });
@@ -443,15 +452,22 @@ function App() {
 
   const checkNearBottom = useCallback(
     (vp) => {
-      if (!vp || !data?.hasMore || loadingMoreRef.current || !data.commits.length) return;
-      const visibleBottomY = (window.innerHeight - vp.y) / (vp.zoom || 1);
+      if (!vp || !data?.commits?.length) return;
+      const zoom = vp.zoom || 1;
+      const centerGraphY = (window.innerHeight * 0.5 - vp.y) / zoom;
+      const centerRow = Math.max(0, Math.min(data.commits.length - 1, Math.round(centerGraphY / rowHeight)));
+      if (data.commits.length > 800 && Math.abs(centerRow - windowCenterRow) > 80) {
+        setWindowCenterRow(centerRow);
+      }
+      if (!data.hasMore || loadingMoreRef.current) return;
+      const visibleBottomY = (window.innerHeight - vp.y) / zoom;
       // Trigger ~5 commits before the end of the loaded slice (e.g., ~195, ~395, ~595)
       const thresholdY = Math.max(0, data.commits.length - 6) * rowHeight;
       if (visibleBottomY >= thresholdY) {
         loadMoreCommits();
       }
     },
-    [data, rowHeight, loadMoreCommits]
+    [data, rowHeight, windowCenterRow, loadMoreCommits]
   );
 
   const handleViewportMove = useCallback(
@@ -468,7 +484,7 @@ function App() {
 
   const hasWorkingChanges = Boolean(
     statusData &&
-      statusData.stagedCount + statusData.unstagedCount + statusData.untrackedCount > 0
+    statusData.stagedCount + statusData.unstagedCount + statusData.untrackedCount > 0
   );
 
   // Heavy topology memoized only when commits / compact / working tree presence changes
@@ -536,7 +552,15 @@ function App() {
     const s = q.trim().toLowerCase();
     let matches = 0;
 
-    const commitNodes = data.commits.map((c) => {
+    // Sliding graph window when >800 commits are loaded so React Flow store stays bounded
+    const useWindow = data.commits.length > 800;
+    const winStart = useWindow ? Math.max(0, windowCenterRow - 350) : 0;
+    const winEnd = useWindow ? Math.min(data.commits.length - 1, windowCenterRow + 350) : data.commits.length - 1;
+    const inWindowHashes = useWindow ? new Set() : null;
+
+    const commitNodes = [];
+    for (let idx = 0; idx < data.commits.length; idx++) {
+      const c = data.commits[idx];
       const { row, lane } = posMap[c.hash];
       const matchesText =
         !s ||
@@ -554,7 +578,10 @@ function App() {
       const isMatch = matchesText && matchesType && matchesAuthor && matchesWeek && matchesCompare;
       if (isMatch) matches++;
 
-      return {
+      if (useWindow && (row < winStart || row > winEnd)) continue;
+      if (inWindowHashes) inWindowHashes.add(c.hash);
+
+      commitNodes.push({
         id: c.hash,
         type: 'commit',
         position: { x: lane * laneWidth, y: row * rowHeight },
@@ -572,31 +599,34 @@ function App() {
         style: {
           opacity: isMatch ? 1 : 0.18,
         },
-      };
-    });
+      });
+    }
 
-    const commitEdges = data.commits.flatMap((c) =>
-      c.parents
-        .map((p, i) => {
-          if (!posMap[p]) return null;
-          const isMergeInEdge = i > 0;
-          return {
-            id: `${c.hash}-${p}`,
-            source: c.hash,
-            target: p,
-            type: 'smoothstep',
-            style: {
-              stroke: COLORS[posMap[i ? p : c.hash].lane % COLORS.length],
-              strokeWidth: isMergeInEdge ? 2.2 : 2,
-              strokeDasharray: isMergeInEdge ? '5 4' : undefined,
-              opacity: 0.84,
-            },
-          };
-        })
-        .filter(Boolean)
-    );
+    const commitEdges = [];
+    for (let idx = 0; idx < data.commits.length; idx++) {
+      const c = data.commits[idx];
+      if (inWindowHashes && !inWindowHashes.has(c.hash)) continue;
+      for (let i = 0; i < c.parents.length; i++) {
+        const p = c.parents[i];
+        if (!posMap[p]) continue;
+        if (inWindowHashes && !inWindowHashes.has(p)) continue;
+        const isMergeInEdge = i > 0;
+        commitEdges.push({
+          id: `${c.hash}-${p}`,
+          source: c.hash,
+          target: p,
+          type: 'smoothstep',
+          style: {
+            stroke: COLORS[posMap[i ? p : c.hash].lane % COLORS.length],
+            strokeWidth: isMergeInEdge ? 2.2 : 2,
+            strokeDasharray: isMergeInEdge ? '5 4' : undefined,
+            opacity: 0.84,
+          },
+        });
+      }
+    }
 
-    if (hasWorkingChanges && headC && posMap[headC.hash]) {
+    if (hasWorkingChanges && headC && posMap[headC.hash] && (!inWindowHashes || inWindowHashes.has(headC.hash))) {
       const hp = posMap[headC.hash];
       commitNodes.unshift({
         id: '__working_tree__',
@@ -648,6 +678,7 @@ function App() {
     compareHighlights,
     compact,
     rowHeight,
+    windowCenterRow,
   ]);
 
   const openCommit = useCallback(
@@ -677,6 +708,7 @@ function App() {
 
       if (pan && flow && pos[hash]) {
         const p = pos[hash];
+        setWindowCenterRow(p.row);
         flow.setCenter(p.lane * laneWidth + 240, p.row * rowHeight, { zoom: 1, duration: 320 });
       }
 
@@ -730,14 +762,20 @@ function App() {
         return;
       }
       const res = await loadTree(true, tipHash);
-      if (res && res.commits.some((c) => c.hash === tipHash)) {
-        setTimeout(() => {
-          setSel(res.commits.find((c) => c.hash === tipHash));
-          openCommit(tipHash, false);
-        }, 60);
+      if (res) {
+        const idx = res.commits.findIndex((c) => c.hash === tipHash);
+        if (idx >= 0) {
+          setWindowCenterRow(idx);
+          const targetCommit = res.commits[idx];
+          setSel(targetCommit);
+          setTimeout(() => {
+            if (flow) flow.setCenter(240, idx * rowHeight, { zoom: 1, duration: 320 });
+            openCommit(tipHash, false);
+          }, 80);
+        }
       }
     },
-    [commitMap, loadTree, openCommit]
+    [commitMap, loadTree, openCommit, flow, rowHeight]
   );
 
   // Auto-open HEAD commit on initial load
@@ -832,8 +870,33 @@ function App() {
   );
 
   const copyText = useCallback(
-    (text, label = 'Copied!') => {
-      navigator.clipboard?.writeText(text).then(() => showToast(label));
+    async (text, label = 'Copied!', key = '') => {
+      let ok = false;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        }
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch {
+          ok = false;
+        }
+      }
+      if (ok) showToast(label, key);
+      else showToast('Clipboard unavailable');
     },
     [showToast]
   );
@@ -850,7 +913,7 @@ function App() {
           (c) => `- ${c.subject} (\`${c.hash.slice(0, 7)}\`, ${c.author})`
         );
         const md = `## ${branchName} (since ${data.base})\n\n${lines.length ? lines.join('\n') : '_No unique commits_'}`;
-        copyText(md, `Changelog copied (${lines.length})`);
+        copyText(md, `Changelog copied (${lines.length} commits)`, `md:${branchName}`);
       } catch {
         showToast('Could not copy changelog');
       }
@@ -858,16 +921,169 @@ function App() {
     [data, copyText, showToast]
   );
 
-  const { localBranches, remoteBranches, tagList } = useMemo(() => {
-    if (!data) return { localBranches: [], remoteBranches: [], tagList: [] };
+  const sidebarItems = useMemo(() => {
+    if (!data) return [];
     const rf = refFilter.trim().toLowerCase();
     const match = (item) => !rf || item.name.toLowerCase().includes(rf);
-    return {
-      localBranches: data.branches.filter((b) => !b.remote && match(b)),
-      remoteBranches: data.branches.filter((b) => b.remote && match(b)),
-      tagList: (data.tags || []).filter(match),
-    };
-  }, [data, refFilter]);
+    const locals = data.branches.filter((b) => !b.remote && match(b));
+    const remotes = data.branches.filter((b) => b.remote && match(b));
+    const tags = (data.tags || []).filter(match);
+
+    const rows = [
+      {
+        kind: 'header',
+        id: 'hdr-local',
+        group: 'local',
+        label: `${groupsOpen.local ? '▾' : '▸'} Local (${locals.length})`,
+        right: `base: ${data.base || '—'}`,
+      },
+    ];
+    if (groupsOpen.local) {
+      for (const b of locals) rows.push({ kind: 'local', id: `loc-${b.full}`, item: b });
+    }
+    if (remotes.length > 0) {
+      rows.push({
+        kind: 'header',
+        id: 'hdr-remote',
+        group: 'remote',
+        label: `${groupsOpen.remote ? '▾' : '▸'} Remote (${remotes.length})`,
+      });
+      if (groupsOpen.remote) {
+        for (const b of remotes) rows.push({ kind: 'remote', id: `rem-${b.full}`, item: b });
+      }
+    }
+    if (tags.length > 0) {
+      rows.push({
+        kind: 'header',
+        id: 'hdr-tags',
+        group: 'tags',
+        label: `${groupsOpen.tags ? '▾' : '▸'} Tags (${tags.length})`,
+      });
+      if (groupsOpen.tags) {
+        for (const t of tags) rows.push({ kind: 'tag', id: `tag-${t.full}`, item: t });
+      }
+    }
+    return rows;
+  }, [data, refFilter, groupsOpen]);
+
+  const sidebarItemHeight = useCallback((row) => (row.kind === 'header' ? 30 : 50), []);
+
+  const renderSidebarRow = useCallback(
+    (row) => {
+      if (row.kind === 'header') {
+        const iconName = row.group === 'local' ? 'branch' : row.group === 'remote' ? 'globe' : 'tag';
+        return (
+          <button
+            className="group-header"
+            onClick={() => setGroupsOpen((g) => ({ ...g, [row.group]: !g[row.group] }))}
+          >
+            <span className="with-icon">
+              <Icon name={iconName} size={12} />
+              {row.label}
+            </span>
+            {row.right && <span>{row.right}</span>}
+          </button>
+        );
+      }
+
+      if (row.kind === 'local') {
+        const b = row.item;
+        const isSelected = sel && !sel.workingTree && sel.hash === b.tip;
+        const ahead = aheadMap[b.name];
+        return (
+          <div className="branch-row-wrap">
+            <button
+              className={`branch-item${isSelected ? ' active' : ''}`}
+              onClick={() => jumpToRefTip(b.tip)}
+            >
+              <div className="branch-top">
+                <span className="branch-name" title={b.name}>{b.name}</span>
+                {b.name === data.base ? (
+                  <span className="branch-badge base">base</span>
+                ) : typeof ahead === 'number' ? (
+                  ahead > 0 ? (
+                    <span className="branch-badge ahead">+{ahead}</span>
+                  ) : (
+                    <span className="branch-badge even">even</span>
+                  )
+                ) : null}
+              </div>
+              <span className="branch-hash">{b.tip.slice(0, 7)}</span>
+            </button>
+            {b.name !== data.base && (
+              <button
+                className="mini-action-btn"
+                title={`Compare ${data.base}...${b.name}`}
+                onClick={() => setCompareState({ open: true, a: data.base, b: b.name })}
+              >
+                ⇄
+              </button>
+            )}
+            {b.name !== data.base && (
+              <button
+                className={`mini-action-btn${copiedKey === `md:${b.name}` ? ' is-copied' : ''}`}
+                title={`Copy Markdown changelog for ${b.name}`}
+                onClick={() => copyBranchChangelog(b.name)}
+              >
+                {copiedKey === `md:${b.name}` ? '✓' : 'MD'}
+              </button>
+            )}
+          </div>
+        );
+      }
+
+      if (row.kind === 'remote') {
+        const b = row.item;
+        const isSelected = sel && !sel.workingTree && sel.hash === b.tip;
+        return (
+          <div className="branch-row-wrap">
+            <button
+              className={`branch-item${isSelected ? ' active' : ''}`}
+              onClick={() => jumpToRefTip(b.tip)}
+            >
+              <div className="branch-top">
+                <span className="branch-name" title={b.name}>{b.name}</span>
+                <span className="branch-badge remote">remote</span>
+              </div>
+              <span className="branch-hash">{b.tip.slice(0, 7)}</span>
+            </button>
+            <button
+              className="mini-action-btn"
+              title={`Compare ${data.base}...${b.name}`}
+              onClick={() => setCompareState({ open: true, a: data.base, b: b.name })}
+            >
+              ⇄
+            </button>
+          </div>
+        );
+      }
+
+      const t = row.item;
+      const isSelected = sel && !sel.workingTree && sel.hash === t.tip;
+      return (
+        <div className="branch-row-wrap">
+          <button
+            className={`branch-item${isSelected ? ' active' : ''}`}
+            onClick={() => jumpToRefTip(t.tip)}
+          >
+            <div className="branch-top">
+              <span className="branch-name" title={t.name}>{t.name}</span>
+              <span className="ref-badge tag">tag</span>
+            </div>
+            <span className="branch-hash">{t.tip.slice(0, 7)}</span>
+          </button>
+          <button
+            className="mini-action-btn"
+            title={`Compare ${t.name}...${data.base}`}
+            onClick={() => setCompareState({ open: true, a: t.name, b: data.base })}
+          >
+            ⇄
+          </button>
+        </div>
+      );
+    },
+    [data, sel, aheadMap, copiedKey, jumpToRefTip, copyBranchChangelog]
+  );
 
   const flowColorMode = theme === 'system' ? 'system' : theme;
   const isDarkTheme =
@@ -921,7 +1137,6 @@ function App() {
         : Math.min(680, Math.round(window.innerWidth * 0.52))
     : 0;
   const rightOffset = rightPanelOpen ? panelWidthPx + 28 : 14;
-  const refLimit = showAllRefs ? Infinity : 120;
 
   return (
     <div className="app-shell">
@@ -1002,15 +1217,15 @@ function App() {
           <div className="stats-strip">
             <div className="stat-chip">
               <strong>{data.commits.length}{data.hasMore ? '+' : ''}</strong>
-              <span>Loaded</span>
+              <span className="with-icon"><Icon name="commit" size={11} />Loaded</span>
             </div>
             <div className="stat-chip">
               <strong>{data.branches.length}</strong>
-              <span>Branches</span>
+              <span className="with-icon"><Icon name="branch" size={11} />Branches</span>
             </div>
             <div className="stat-chip">
               <strong>{(data.tags || []).length}</strong>
-              <span>Tags</span>
+              <span className="with-icon"><Icon name="tag" size={11} />Tags</span>
             </div>
           </div>
 
@@ -1080,142 +1295,14 @@ function App() {
           )}
         </div>
 
-        <div className="branch-list">
-          {/* Local Branches */}
-          <button
-            className="group-header"
-            onClick={() => setGroupsOpen((g) => ({ ...g, local: !g.local }))}
-          >
-            <span>{groupsOpen.local ? '▾' : '▸'} Local ({localBranches.length})</span>
-            <span>base: {data.base || '—'}</span>
-          </button>
-          {groupsOpen.local &&
-            localBranches.slice(0, refLimit).map((b) => {
-              const isSelected = sel && !sel.workingTree && sel.hash === b.tip;
-              const ahead = aheadMap[b.name];
-              return (
-                <div key={b.full} className="branch-row-wrap">
-                  <button
-                    className={`branch-item${isSelected ? ' active' : ''}`}
-                    onClick={() => jumpToRefTip(b.tip)}
-                  >
-                    <div className="branch-top">
-                      <span className="branch-name" title={b.name}>{b.name}</span>
-                      {b.name === data.base ? (
-                        <span className="branch-badge base">base</span>
-                      ) : typeof ahead === 'number' ? (
-                        ahead > 0 ? (
-                          <span className="branch-badge ahead">+{ahead}</span>
-                        ) : (
-                          <span className="branch-badge even">even</span>
-                        )
-                      ) : null}
-                    </div>
-                    <span className="branch-hash">{b.tip.slice(0, 7)}</span>
-                  </button>
-                  {b.name !== data.base && (
-                    <button
-                      className="mini-action-btn"
-                      title={`Compare ${data.base}...${b.name}`}
-                      onClick={() => setCompareState({ open: true, a: data.base, b: b.name })}
-                    >
-                      ⇄
-                    </button>
-                  )}
-                  {b.name !== data.base && (
-                    <button
-                      className="mini-action-btn"
-                      title={`Copy Markdown changelog for ${b.name}`}
-                      onClick={() => copyBranchChangelog(b.name)}
-                    >
-                      MD
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-
-          {/* Remote Branches */}
-          {remoteBranches.length > 0 && (
-            <>
-              <button
-                className="group-header"
-                onClick={() => setGroupsOpen((g) => ({ ...g, remote: !g.remote }))}
-              >
-                <span>{groupsOpen.remote ? '▾' : '▸'} Remote ({remoteBranches.length})</span>
-              </button>
-              {groupsOpen.remote &&
-                remoteBranches.slice(0, refLimit).map((b) => {
-                  const isSelected = sel && !sel.workingTree && sel.hash === b.tip;
-                  return (
-                    <div key={b.full} className="branch-row-wrap">
-                      <button
-                        className={`branch-item${isSelected ? ' active' : ''}`}
-                        onClick={() => jumpToRefTip(b.tip)}
-                      >
-                        <div className="branch-top">
-                          <span className="branch-name" title={b.name}>{b.name}</span>
-                          <span className="branch-badge remote">remote</span>
-                        </div>
-                        <span className="branch-hash">{b.tip.slice(0, 7)}</span>
-                      </button>
-                      <button
-                        className="mini-action-btn"
-                        title={`Compare ${data.base}...${b.name}`}
-                        onClick={() => setCompareState({ open: true, a: data.base, b: b.name })}
-                      >
-                        ⇄
-                      </button>
-                    </div>
-                  );
-                })}
-            </>
-          )}
-
-          {/* Tags */}
-          {tagList.length > 0 && (
-            <>
-              <button
-                className="group-header"
-                onClick={() => setGroupsOpen((g) => ({ ...g, tags: !g.tags }))}
-              >
-                <span>{groupsOpen.tags ? '▾' : '▸'} Tags ({tagList.length})</span>
-              </button>
-              {groupsOpen.tags &&
-                tagList.slice(0, refLimit).map((t) => {
-                  const isSelected = sel && !sel.workingTree && sel.hash === t.tip;
-                  return (
-                    <div key={t.full} className="branch-row-wrap">
-                      <button
-                        className={`branch-item${isSelected ? ' active' : ''}`}
-                        onClick={() => jumpToRefTip(t.tip)}
-                      >
-                        <div className="branch-top">
-                          <span className="branch-name" title={t.name}>{t.name}</span>
-                          <span className="ref-badge tag">tag</span>
-                        </div>
-                        <span className="branch-hash">{t.tip.slice(0, 7)}</span>
-                      </button>
-                      <button
-                        className="mini-action-btn"
-                        title={`Compare ${t.name}...HEAD`}
-                        onClick={() => setCompareState({ open: true, a: t.name, b: data.base })}
-                      >
-                        ⇄
-                      </button>
-                    </div>
-                  );
-                })}
-            </>
-          )}
-
-          {!showAllRefs &&
-            (localBranches.length > 120 || remoteBranches.length > 120 || tagList.length > 120) && (
-              <button className="copy-btn" style={{ marginTop: 6 }} onClick={() => setShowAllRefs(true)}>
-                Show all refs
-              </button>
-            )}
-        </div>
+        <VirtualList
+          items={sidebarItems}
+          itemHeight={sidebarItemHeight}
+          overscan={10}
+          className="branch-list"
+          getKey={(r) => r.id}
+          renderItem={renderSidebarRow}
+        />
       </aside>
 
       {/* Floating Top Action Bar */}
@@ -1234,6 +1321,7 @@ function App() {
 
         {headCommit && (
           <button className="icon-btn" onClick={() => openCommit(headCommit.hash, true)} title="Jump to HEAD">
+            <Icon name="target" />
             HEAD
           </button>
         )}
@@ -1243,9 +1331,7 @@ function App() {
           onClick={() => flow?.fitView({ padding: 0.18, duration: 300 })}
           title="Fit graph to view"
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
-            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-          </svg>
+          <Icon name="fit" />
           Fit
         </button>
 
@@ -1254,6 +1340,7 @@ function App() {
           onClick={() => setCompact((v) => !v)}
           title="Toggle compact commit cards"
         >
+          <Icon name="layers" />
           {compact ? 'Compact' : 'Detailed'}
         </button>
 
@@ -1270,9 +1357,7 @@ function App() {
           }
           title="Compare two commits or branches"
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
-            <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
-          </svg>
+          <Icon name="compare" />
           Compare
         </button>
 
@@ -1281,12 +1366,7 @@ function App() {
           onClick={() => setStatsOpen(true)}
           title="Contributor & activity insights"
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
-            <path d="M3 3v18h18" />
-            <rect x="7" y="10" width="3" height="7" rx="1" />
-            <rect x="12" y="6" width="3" height="11" rx="1" />
-            <rect x="17" y="13" width="3" height="4" rx="1" />
-          </svg>
+          <Icon name="chart" />
           Stats
         </button>
 
@@ -1295,6 +1375,7 @@ function App() {
           onClick={() => downloadSvg(data.commits, pos, mergeMap, isDarkTheme)}
           title="Export all loaded commits as SVG"
         >
+          <Icon name="download" />
           SVG
         </button>
 
@@ -1303,6 +1384,7 @@ function App() {
           onClick={() => downloadPng(data.commits, pos, mergeMap, isDarkTheme)}
           title="Export graph as PNG"
         >
+          <Icon name="download" />
           PNG
         </button>
 
@@ -1339,8 +1421,6 @@ function App() {
         >
           {theme === 'dark' ? '☾' : theme === 'light' ? '☀' : '◐'} {theme}
         </button>
-
-        {copyToast && <span className="match-counter" style={{ color: 'var(--green)' }}>{copyToast}</span>}
 
         {(q || filter !== 'all' || authorFilter || weekFilter || compareHighlights) && (
           <>
@@ -1390,12 +1470,17 @@ function App() {
           {sel.workingTree ? (
             <>
               <div className="inspector-header">
-                <span className="inspector-title">Working Tree Changes</span>
+                <span className="inspector-title with-icon">
+                  <Icon name="layers" />
+                  Working tree changes
+                </span>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <button className="icon-btn" onClick={() => setWidePanel((w) => !w)} title="Toggle panel width">
+                  <button className="icon-btn" onClick={() => setWidePanel((w) => !w)} data-tip="Toggle panel width">
+                    <Icon name={widePanel ? 'collapse' : 'expand'} />
                     {widePanel ? 'Normal' : 'Wider'}
                   </button>
-                  <button className="icon-btn" onClick={() => setSel(null)}>
+                  <button className="icon-btn" onClick={() => setSel(null)} data-tip="Close (Esc)">
+                    <Icon name="close" />
                     Close
                   </button>
                 </div>
@@ -1468,12 +1553,17 @@ function App() {
           ) : (
             <>
               <div className="inspector-header">
-                <span className="inspector-title">Commit Inspector</span>
+                <span className="inspector-title with-icon">
+                  <Icon name="commit" />
+                  Commit inspector
+                </span>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <button className="icon-btn" onClick={() => setWidePanel((w) => !w)} title="Toggle panel width">
+                  <button className="icon-btn" onClick={() => setWidePanel((w) => !w)} data-tip="Toggle panel width">
+                    <Icon name={widePanel ? 'collapse' : 'expand'} />
                     {widePanel ? 'Normal' : 'Wider'}
                   </button>
-                  <button className="icon-btn" onClick={() => setSel(null)} title="Close (Esc)">
+                  <button className="icon-btn" onClick={() => setSel(null)} data-tip="Close (Esc)">
+                    <Icon name="close" />
                     Close
                   </button>
                 </div>
@@ -1515,8 +1605,12 @@ function App() {
 
                 <div className="hash-box">
                   <code title={sel.hash}>{sel.hash}</code>
-                  <button className="copy-btn" onClick={() => copyText(sel.hash, 'Hash copied!')}>
-                    Copy
+                  <button
+                    className={`copy-btn with-icon${copiedKey === 'hash' ? ' is-copied' : ''}`}
+                    onClick={() => copyText(sel.hash, `Copied hash ${sel.hash.slice(0, 7)}`, 'hash')}
+                  >
+                    <Icon name={copiedKey === 'hash' ? 'check' : 'copy'} size={12} />
+                    {copiedKey === 'hash' ? 'Copied!' : 'Copy'}
                   </button>
                 </div>
 
@@ -1524,23 +1618,26 @@ function App() {
                   <div className="inspector-kpis tabular-nums">
                     <div className="stat-chip">
                       <strong>{commitDetail.files.length}</strong>
-                      <span>Files</span>
+                      <span className="with-icon"><Icon name="file" size={11} />Files</span>
                     </div>
                     <div className="stat-chip">
                       <strong className="diff-add">
                         +{commitDetail.files.reduce((s, f) => s + f.added, 0).toLocaleString()}
                       </strong>
-                      <span>Added</span>
+                      <span className="with-icon"><Icon name="plus" size={11} />Added</span>
                     </div>
                     <div className="stat-chip">
                       <strong className="diff-del">
                         −{commitDetail.files.reduce((s, f) => s + f.removed, 0).toLocaleString()}
                       </strong>
-                      <span>Removed</span>
+                      <span className="with-icon"><Icon name="minus" size={11} />Removed</span>
                     </div>
                     <div className="stat-chip">
                       <strong>{sel.parents.length}</strong>
-                      <span>{sel.parents.length > 1 ? 'Parents' : 'Parent'}</span>
+                      <span className="with-icon">
+                        <Icon name={sel.parents.length > 1 ? 'merge' : 'commit'} size={11} />
+                        {sel.parents.length > 1 ? 'Parents' : 'Parent'}
+                      </span>
                     </div>
                   </div>
                 )}
@@ -1548,36 +1645,46 @@ function App() {
                 {/* Copy Git Commands & Compare */}
                 <div className="cmd-bar">
                   <button
-                    className="cmd-btn"
-                    onClick={() => copyText(`git checkout ${sel.hash}`, 'Copied checkout!')}
+                    className={`cmd-btn with-icon${copiedKey === 'checkout' ? ' is-copied' : ''}`}
+                    onClick={() =>
+                      copyText(`git checkout ${sel.hash}`, `Copied git checkout ${sel.hash.slice(0, 7)}`, 'checkout')
+                    }
                   >
-                    Copy checkout
+                    <Icon name={copiedKey === 'checkout' ? 'check' : 'terminal'} size={13} />
+                    {copiedKey === 'checkout' ? 'Copied!' : 'Copy checkout'}
                   </button>
                   <button
-                    className="cmd-btn"
+                    className={`cmd-btn with-icon${copiedKey === 'cherry' ? ' is-copied' : ''}`}
                     onClick={() =>
                       copyText(
                         sel.parents.length > 1
                           ? `git cherry-pick -m 1 ${sel.hash}`
                           : `git cherry-pick ${sel.hash}`,
-                        'Copied cherry-pick!'
+                        `Copied cherry-pick ${sel.hash.slice(0, 7)}`,
+                        'cherry'
                       )
                     }
                   >
-                    Copy cherry-pick
+                    <Icon name={copiedKey === 'cherry' ? 'check' : 'cherry'} size={13} />
+                    {copiedKey === 'cherry' ? 'Copied!' : 'Copy cherry-pick'}
                   </button>
                   {sel.parents.length > 0 && (
                     <button
-                      className="cmd-btn"
+                      className={`cmd-btn with-icon${copiedKey === 'diff' ? ' is-copied' : ''}`}
                       onClick={() =>
-                        copyText(`git diff ${sel.parents[0]} ${sel.hash}`, 'Copied diff!')
+                        copyText(
+                          `git diff ${sel.parents[0]} ${sel.hash}`,
+                          `Copied git diff ${sel.parents[0].slice(0, 7)}..${sel.hash.slice(0, 7)}`,
+                          'diff'
+                        )
                       }
                     >
-                      Copy diff
+                      <Icon name={copiedKey === 'diff' ? 'check' : 'diff'} size={13} />
+                      {copiedKey === 'diff' ? 'Copied!' : 'Copy diff'}
                     </button>
                   )}
                   <button
-                    className="cmd-btn"
+                    className="cmd-btn with-icon"
                     onClick={() =>
                       setCompareState({
                         open: true,
@@ -1586,14 +1693,16 @@ function App() {
                       })
                     }
                   >
+                    <Icon name="compare" size={12} />
                     Compare…
                   </button>
                 </div>
 
                 {sel.parents.length > 0 && (
                   <div>
-                    <div className="inspector-section-title">
-                      {sel.parents.length > 1 ? 'Merge Parents' : 'Parent'}
+                    <div className="inspector-section-title with-icon">
+                      <Icon name={sel.parents.length > 1 ? 'merge' : 'branch'} size={12} />
+                      {sel.parents.length > 1 ? 'Merge parents' : 'Parent'}
                     </div>
                     <div className="chip-row">
                       {sel.parents.map((p) => (
@@ -1618,14 +1727,18 @@ function App() {
                   <>
                     {commitDetail.message && commitDetail.message !== sel.subject && (
                       <div>
-                        <div className="inspector-section-title">Message</div>
+                        <div className="inspector-section-title with-icon">
+                          <Icon name="message" size={12} />
+                          Message
+                        </div>
                         <pre className="commit-body-msg">{commitDetail.message}</pre>
                       </div>
                     )}
 
                     <div>
-                      <div className="inspector-section-title">
-                        Files Changed ({commitDetail.files.length})
+                      <div className="inspector-section-title with-icon">
+                        <Icon name="file" size={12} />
+                        Files changed ({commitDetail.files.length})
                       </div>
                       {commitDetail.files.length > 0 ? (
                         <div className="files-list">
@@ -1694,6 +1807,15 @@ function App() {
             onClose={() => setStatsOpen(false)}
           />
         </Suspense>
+      )}
+      {/* Floating Copy Feedback Toast */}
+      {copyToast && (
+        <div className="toast-pill glass" role="status" aria-live="polite">
+          <span className="toast-badge">
+            <Icon name="check" size={12} />
+          </span>
+          <span>{copyToast}</span>
+        </div>
       )}
     </div>
   );
