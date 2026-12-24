@@ -6,7 +6,7 @@
   "author": "Karan Gohel",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Karanmindinventory/git-tree.git"
+    "url": "git+https://github.com/Karanmindinventory/git-tree.git"
   },
   "homepage": "https://github.com/Karanmindinventory/git-tree#readme",
   "bugs": {
