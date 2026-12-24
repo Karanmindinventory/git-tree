@@ -1,4 +1,48 @@
-{"name":"gittree-local","version":"0.1.0","description":"See your repo's Git tree in the browser, fully local","license":"MIT",
-"bin":{"gittree":"bin/gittree.js"},"files":["bin","public","src","scripts"],"engines":{"node":">=18"},
-"scripts":{"build":"node scripts/build.js","prepublishOnly":"npm run build"},
-"devDependencies":{"@xyflow/react":"12.3.6","react":"18.3.1","react-dom":"18.3.1","esbuild":"0.24.0"}}
+{
+  "name": "gittree-local",
+  "version": "0.1.0",
+  "description": "See your repository's Git commit graph, inline diffs, branch comparisons, working tree changes, and contributor stats in the browser — 100% local.",
+  "license": "MIT",
+  "author": "Karan Gohel",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Karanmindinventory/git-tree.git"
+  },
+  "homepage": "https://github.com/Karanmindinventory/git-tree#readme",
+  "bugs": {
+    "url": "https://github.com/Karanmindinventory/git-tree/issues"
+  },
+  "keywords": [
+    "git",
+    "git-tree",
+    "git-graph",
+    "git-gui",
+    "diff-viewer",
+    "commit-graph",
+    "cli",
+    "local"
+  ],
+  "bin": {
+    "gittree": "bin/gittree.js"
+  },
+  "files": [
+    "bin",
+    "public",
+    "src",
+    "scripts",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "@xyflow/react": "12.3.6",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "esbuild": "0.24.0"
+  }
+}
