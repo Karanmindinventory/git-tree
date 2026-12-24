@@ -1,6 +1,6 @@
 {
   "name": "gittree-local",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Fast, 100% local, read-only Git commit tree, inline diff viewer, branch comparison, working tree inspector, and contributor insights in your browser.",
   "license": "MIT",
   "author": "Karan Gohel",
@@ -23,14 +23,17 @@
     "code-review",
     "cli",
     "local",
+    "mcp",
     "developer-tools"
   ],
   "bin": {
     "gittree": "bin/gittree.js",
-    "gittree-local": "bin/gittree.js"
+    "gittree-local": "bin/gittree.js",
+    "gittree-mcp": "bin/gittree.js"
   },
   "files": [
     "bin",
+    "lib",
     "public",
     "src",
     "scripts",

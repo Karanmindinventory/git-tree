@@ -50,11 +50,34 @@ Then open **http://localhost:9999** in your browser.
 ## CLI Options
 
 ```bash
-gittree --port 3000 --limit 200
+gittree --port 3000 --limit 200 --repo /path/to/repo
 ```
 
 - `--port <number>` — Local port to listen on (default: `9999`, bound strictly to `127.0.0.1`)
 - `--limit <number>` — Initial commit page size (default: `200`)
+- `--repo <path>` — Path to a Git repository (defaults to current working directory)
+- `--mcp` — Run as a read-only `stdio` MCP server for AI agents
+
+---
+
+## MCP Server Mode (For AI Agents)
+
+`gittree-local` includes a zero-dependency `stdio` MCP server exposing 5 read-only tools (`get_git_tree`, `get_commit_diff`, `compare_refs`, `get_working_tree_status`, and `get_repo_stats`).
+
+Add to your MCP client config (Antigravity, Claude Desktop, Claude Code, Cursor, VS Code):
+
+```json
+{
+  "mcpServers": {
+    "gittree": {
+      "command": "npx",
+      "args": ["-y", "gittree-local", "--mcp", "--repo", "/path/to/your/repo"]
+    }
+  }
+}
+```
+
+Or if installed globally (`npm install -g gittree-local`), use `"command": "gittree-mcp"`.
 
 ---
 
