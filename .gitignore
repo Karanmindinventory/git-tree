@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build artifacts (generated via npm run build)
+public/dist/
+public/app.css
+public/app.js
+
+# Logs & debug
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Environment & local temp
+.env
+.env.*
+coverage/
+*.tgz
+tmp/
+
